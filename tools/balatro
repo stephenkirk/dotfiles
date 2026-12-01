@@ -1,2 +1,4 @@
 #!/bin/bash
+# MPAPI uses OpenSSL 3 for HTTPS and secure MQTT connections.
+export BET_OPENSSL_DYLIB_DIR="${BET_OPENSSL_DYLIB_DIR:-/opt/homebrew/opt/openssl@3/lib}"
 source "$HOME/Library/Application Support/Steam/steamapps/common/Balatro/run_lovely_macos.sh"

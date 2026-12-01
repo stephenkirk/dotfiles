@@ -69,6 +69,10 @@ if [ -d ~/dotfiles-private ]; then
     create_symlink ~/dotfiles-private/.config/warp/settings.toml ~/.warp/settings.toml
     replace_symlink ~/dotfiles-private/.config/fish/functions ~/.config/fish/functions
 
+    # Codex discovers user skills here across personal and work profiles.
+    mkdir -p ~/.agents
+    replace_symlink ~/dotfiles-private/skills ~/.agents/skills
+
     # ~/.claude is personal; claude-work selects ~/.claude-work.
     # Link config children so each profile keeps its own sessions and history.
     mkdir -p ~/.claude ~/.claude-work

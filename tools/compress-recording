@@ -39,8 +39,8 @@ fi
 
 ffmpeg -i "$input_file" \
     -c:v libx264 \
-    -crf 28 \
-    -preset medium \
+    -crf 26 \
+    -preset slow \
     -c:a aac \
     -b:a 128k \
     -vf "$vf" \
@@ -53,7 +53,7 @@ if [ $? -eq 0 ]; then
     compressed_size=$(stat -f%z "$output_file" 2>/dev/null || stat -c%s "$output_file" 2>/dev/null)
     
     if [ -n "$original_size" ] && [ -n "$compressed_size" ]; then
-        reduction=$(echo "scale=1; (1 - $compressed_size / $original_size) * 100" | bc 2>/dev/null || echo "")
+        reduction=$(echo "scale=1; ($original_size - $compressed_size) * 100 / $original_size" | bc 2>/dev/null || echo "")
         if [ -n "$reduction" ]; then
             echo "Compression complete! File size reduced by ${reduction}%"
         else
