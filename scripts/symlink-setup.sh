@@ -54,6 +54,13 @@ if [ -d ~/dotfiles-private ]; then
     create_symlink ~/dotfiles-private/.zshrc.private ~/.zshrc.private
     create_symlink ~/dotfiles-private/.gitconfig.local ~/.gitconfig.local
 
+    # Keep the installed Delta package path stable across private config updates.
+    if [ -x ~/dotfiles-private/.local/bin/bmp-play ] && [ -f ~/dotfiles-private/.local/share/bmp-delta-play/package.json ]; then
+        mkdir -p ~/.local/bin ~/.local/share
+        create_symlink ~/dotfiles-private/.local/bin/bmp-play ~/.local/bin/bmp-play
+        replace_symlink ~/dotfiles-private/.local/share/bmp-delta-play ~/.local/share/bmp-delta-play
+    fi
+
     # conf.d is auto-sourced by fish, so private PATH entries need no other hook.
     mkdir -p ~/.config/fish/conf.d
     create_symlink ~/dotfiles-private/.config/fish/conf.d/private.fish ~/.config/fish/conf.d/private.fish
