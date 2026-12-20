@@ -1,58 +1,59 @@
 {
+  "$schema" : "https:\/\/schema.linearmouse.app\/0.10.0",
   "schemes" : [
     {
-      "pointer" : {
-        "disableAcceleration" : false,
-        "speed" : 0.1084,
-        "acceleration" : 1.0499
-      },
-      "if" : {
-        "device" : {
-          "vendorID" : "0x46d",
-          "productName" : "USB Receiver",
-          "category" : "mouse",
-          "productID" : "0xc548"
-        }
-      },
       "buttons" : {
         "mappings" : [
           {
-            "command" : false,
-            "option" : false,
             "shift" : false,
-            "action" : "missionControl",
+            "option" : false,
+            "command" : false,
             "control" : false,
+            "action" : "missionControl",
             "button" : 3
           },
           {
-            "command" : false,
-            "option" : false,
             "shift" : false,
-            "action" : "appExpose",
+            "option" : false,
+            "command" : false,
             "control" : false,
+            "action" : "appExpose",
             "button" : 4
           }
         ]
       },
+      "if" : {
+        "device" : {
+          "category" : "mouse",
+          "productID" : "0xc548",
+          "vendorID" : "0x46d",
+          "productName" : "USB Receiver"
+        }
+      },
+      "pointer" : {
+        "acceleration" : 1.0499,
+        "disableAcceleration" : false,
+        "speed" : 0.1084
+      },
       "scrolling" : {
-        "speed" : {
-          "horizontal" : 68.9,
-          "vertical" : 21.92
-        },
-        "acceleration" : {
-          "horizontal" : 0.4,
-          "vertical" : 1
-        },
         "reverse" : {
           "vertical" : true
+        },
+        "acceleration" : {
+          "vertical" : 1,
+          "horizontal" : 0.4
+        },
+        "speed" : {
+          "vertical" : 21.92,
+          "horizontal" : 68.9
         }
       }
     },
     {
       "if" : {
         "device" : {
-          "productID" : "0x0",
           "category" : "trackpad",
+          "productID" : "0x0",
           "productName" : "Apple Internal Keyboard \/ Trackpad",
           "vendorID" : "0x0"
         }
@@ -64,76 +65,48 @@
       }
     },
     {
-      "pointer" : {
-        "acceleration" : 1.6829,
-        "speed" : 0.1113,
-        "disableAcceleration" : false
+      "buttons" : {
+        "mappings" : [
+          {
+            "control" : false,
+            "action" : "missionControl",
+            "button" : 3,
+            "command" : false,
+            "option" : false,
+            "shift" : false
+          },
+          {
+            "control" : false,
+            "action" : "appExpose",
+            "button" : 4,
+            "command" : false,
+            "option" : false,
+            "shift" : false
+          }
+        ]
       },
       "if" : {
         "device" : {
-          "productID" : "0x40",
           "vendorID" : "0x1915",
+          "productID" : "0x40",
           "productName" : "ProtoArc EM03",
           "category" : "mouse"
         }
       },
-      "buttons" : {
-        "mappings" : [
-          {
-            "command" : false,
-            "shift" : false,
-            "option" : false,
-            "button" : 3,
-            "control" : false,
-            "action" : "missionControl"
-          },
-          {
-            "command" : false,
-            "shift" : false,
-            "option" : false,
-            "button" : 4,
-            "control" : false,
-            "action" : "appExpose"
-          }
-        ]
+      "pointer" : {
+        "disableAcceleration" : false,
+        "acceleration" : 1.6829,
+        "speed" : 0.1113
       },
       "scrolling" : {
-        "reverse" : {
-          "vertical" : true
-        },
         "acceleration" : {
           "vertical" : 0.88
         },
-        "speed" : {
-          "vertical" : 29.67
-        }
-      }
-    },
-    {
-      "pointer" : {
-        "acceleration" : 1.6617,
-        "speed" : 0.0855
-      },
-      "if" : {
-        "device" : {
-          "vendorID" : "0x46d",
-          "productID" : "0xc52b",
-          "productName" : "USB Receiver",
-          "category" : "mouse"
-        }
-      },
-      "scrolling" : {
         "reverse" : {
           "vertical" : true
         },
-        "acceleration" : {
-          "vertical" : 1
-        },
-        "distance" : {
-          "vertical" : 2
-        },
         "speed" : {
-          "vertical" : 0
+          "vertical" : 29.67
         }
       }
     },
@@ -142,27 +115,55 @@
         "device" : {
           "productName" : "USB Receiver",
           "category" : "mouse",
-          "productID" : "0xc539",
+          "productID" : "0xc52b",
           "vendorID" : "0x46d"
+        }
+      },
+      "pointer" : {
+        "speed" : 0.0855,
+        "acceleration" : 1.6617
+      },
+      "scrolling" : {
+        "reverse" : {
+          "vertical" : true
+        },
+        "distance" : {
+          "vertical" : 2
+        },
+        "speed" : {
+          "vertical" : 0
+        },
+        "acceleration" : {
+          "vertical" : 1
+        }
+      }
+    },
+    {
+      "if" : {
+        "device" : {
+          "category" : "mouse",
+          "productName" : "USB Receiver",
+          "vendorID" : "0x46d",
+          "productID" : "0xc539"
         }
       },
       "buttons" : {
         "mappings" : [
           {
-            "control" : false,
             "action" : "missionControl",
+            "control" : false,
+            "option" : false,
             "command" : false,
-            "shift" : false,
             "button" : 3,
-            "option" : false
+            "shift" : false
           },
           {
-            "control" : false,
             "action" : "showDesktop",
+            "control" : false,
+            "option" : false,
             "command" : false,
-            "shift" : false,
             "button" : 4,
-            "option" : false
+            "shift" : false
           }
         ]
       },
@@ -174,7 +175,55 @@
           "vertical" : 1
         }
       }
+    },
+    {
+      "if" : {
+        "device" : {
+          "category" : "mouse",
+          "productName" : "MX Master 3S",
+          "productID" : "0xb034",
+          "serialNumber" : "604E7089",
+          "vendorID" : "0x46d"
+        }
+      },
+      "buttons" : {
+        "mappings" : [
+          {
+            "shift" : false,
+            "option" : false,
+            "command" : false,
+            "control" : false,
+            "action" : "missionControl",
+            "button" : 3
+          },
+          {
+            "shift" : false,
+            "option" : false,
+            "command" : false,
+            "control" : false,
+            "action" : "appExpose",
+            "button" : 4
+          }
+        ]
+      },
+      "pointer" : {
+        "acceleration" : 1.0499,
+        "disableAcceleration" : false,
+        "speed" : 0.1084
+      },
+      "scrolling" : {
+        "reverse" : {
+          "vertical" : true
+        },
+        "acceleration" : {
+          "vertical" : 1,
+          "horizontal" : 0.4
+        },
+        "speed" : {
+          "vertical" : 21.92,
+          "horizontal" : 68.9
+        }
+      }
     }
-  ],
-  "$schema" : "https:\/\/schema.linearmouse.app\/0.10.0"
+  ]
 }
