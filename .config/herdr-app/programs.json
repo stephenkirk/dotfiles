@@ -1,0 +1,6 @@
+{
+  "programs": {
+    "claude-work": { "name": "Claude Code · work", "icon": "icons/claude.svg", "tint": false, "run": ["env", "CLAUDE_CONFIG_DIR=$HOME/.claude-work", "claude"] },
+    "codex-work": { "name": "Codex · work", "icon": "icons/codex.svg", "tint": false, "run": ["env", "CODEX_HOME=$HOME/.codex-work", "codex", "--no-daemon"] }
+  }
+}

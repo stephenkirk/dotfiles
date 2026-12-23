@@ -1,0 +1,15 @@
+{
+  "global": {
+    "cmd-ctrl-alt-shift-u": { "command": "tab.new", "args": { "argv": ["claude"] } },
+    "cmd-ctrl-alt-shift-i": { "command": "tab.new", "args": { "argv": ["env", "CLAUDE_CONFIG_DIR=$HOME/.claude-work", "claude"] } },
+    "cmd-ctrl-alt-shift-j": { "command": "tab.new", "args": { "argv": ["codex", "--no-daemon"] } },
+    "cmd-ctrl-alt-shift-k": { "command": "tab.new", "args": { "argv": ["env", "CODEX_HOME=$HOME/.codex-work", "codex", "--no-daemon"] } },
+    "cmd-ctrl-alt-shift-m": "layout.toggle:context",
+    "cmd-ctrl-alt-shift-o": "layout.toggle:agents",
+    "cmd-ctrl-alt-shift-l": "layout.switch:matrix",
+    "cmd-ctrl-alt-shift-t": "agent-matrix.theme-next",
+    "cmd-ctrl-alt-shift-y": "agent-matrix.theme-prev",
+    "cmd-ctrl-alt-shift-]": "agent.next",
+    "cmd-ctrl-alt-shift-[": "agent.prev"
+  }
+}

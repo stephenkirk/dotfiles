@@ -46,6 +46,11 @@ create_symlink ~/dotfiles/.config/nvim ~/.config/nvim
 create_symlink ~/dotfiles/.config/zed/keymap.json ~/.config/zed/keymap.json
 create_symlink ~/dotfiles/.config/zed/settings.json ~/.config/zed/settings.json
 
+# Herdr needs real mod files and owns the rest of its config directory.
+if [ -d ~/.config/herdr-app ] || command -v herdr-app >/dev/null; then
+    bash ~/dotfiles/scripts/herdr-setup.sh
+fi
+
 # Private dotfiles
 if [ -d ~/dotfiles-private ]; then
     echo "Private dotfiles found — wiring."

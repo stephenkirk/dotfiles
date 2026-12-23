@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""herdr-matrix: who each live agent is, and how full its context is.
+
+Prints one JSON object keyed by terminal address (t1, t4, ...):
+
+  { "t4": { "kind": "claude", "profile": "work", "source": "env",
+            "total": 121000, "window": 1000000, "cells": "sssuaatt....",
+            "top": [{"kind": "t", "tokens": 18000, "label": "Read foo.ts"}],
+            "transcript": "...", "match": "label" | "guess" | null } }
+
+Identity comes from the agent process's own environment (CLAUDE_CONFIG_DIR /
+CODEX_HOME), read with `ps eww`, so it works for sessions started any way.
+Context totals come from the transcript's last reported usage; the split into
+kinds is a chars/4 estimate scaled to that total.
+"""
+import glob
+import json
+import os
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CELLS = 100
+CACHE = os.path.join(HOME, ".cache", "herdr-matrix", "parse.json")
+
+PROFILES = {
+    # config dir -> profile
+    "claude": {os.path.join(HOME, ".claude"): "personal", os.path.join(HOME, ".claude-work"): "work"},
+    "codex": {os.path.join(HOME, ".codex"): "personal", os.path.join(HOME, ".codex-work"): "work"},
+}
+DEFAULT_HOME = {"claude": os.path.join(HOME, ".claude"), "codex": os.path.join(HOME, ".codex")}
+
+
+def sh(args, timeout=5):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout).stdout
+    except Exception:
+        return ""
+
+
+def proc_env(pid):
+    """Environment of a process we own (macOS `ps eww`). Values with spaces get cut; the ones we read have none."""
+    out = sh(["ps", "eww", "-o", "command=", "-p", str(pid)])
+    env = {}
+    for tok in out.split():
+        if "=" in tok:
+            k, _, v = tok.partition("=")
+            if k.isupper() or k.startswith(("CLAUDE", "CODEX", "HC_")):
+                env[k] = v
+    return env
+
+
+def proc_start(pid):
+    out = sh(["ps", "-o", "lstart=", "-p", str(pid)]).strip()
+    try:
+        return time.mktime(time.strptime(out, "%a %b %d %H:%M:%S %Y"))
+    except Exception:
+        return None
+
+
+def kind_of(app, argv):
+    s = (app or "") + " " + " ".join(argv or [])
+    if "claude" in s:
+        return "claude"
+    if "codex" in s:
+        return "codex"
+    return None
+
+
+# ---------- transcript discovery ----------
+
+def claude_slug(cwd):
+    return "".join(c if c.isalnum() else "-" for c in cwd)
+
+
+def first_ts(path):
+    try:
+        with open(path) as f:
+            for _ in range(40):
+                line = f.readline()
+                if not line:
+                    break
+                try:
+                    ts = json.loads(line).get("timestamp")
+                except Exception:
+                    continue
+                if ts:
+                    return iso(ts)
+    except Exception:
+        pass
+    return None
+
+
+def iso(ts):
+    try:
+        if isinstance(ts, (int, float)):
+            return ts / 1000 if ts > 1e12 else ts
+        from datetime import datetime
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+
+
+def guess_claude(home, cwd, started, taken):
+    files = glob.glob(os.path.join(home, "projects", claude_slug(cwd), "*.jsonl"))
+    if started:
+        files = [f for f in files if os.path.getmtime(f) >= started - 5]
+    files = [f for f in files if f not in taken]
+    if not files:
+        return None
+    # The session this process started: earliest file created after the process, else most recently written.
+    after = [(first_ts(f) or 0, f) for f in files]
+    after = [(t, f) for t, f in after if started and t >= started - 120]
+    if after:
+        return min(after)[1]
+    return max(files, key=os.path.getmtime)
+
+
+def guess_codex(home, cwd, started, taken):
+    days = sorted(glob.glob(os.path.join(home, "sessions", "*", "*", "*")))[-3:]
+    best = None
+    for d in days:
+        for f in glob.glob(os.path.join(d, "*.jsonl")):
+            if f in taken or (started and os.path.getmtime(f) < started - 5):
+                continue
+            try:
+                with open(f) as fh:
+                    meta = json.loads(fh.readline())
+                if meta.get("payload", {}).get("cwd") != cwd:
+                    continue
+            except Exception:
+                continue
+            if best is None or os.path.getmtime(f) > os.path.getmtime(best):
+                best = f
+    return best
+
+
+# ---------- parsing ----------
+
+def est(x):
+    if x is None:
+        return 0
+    if not isinstance(x, str):
+        x = json.dumps(x, ensure_ascii=False)
+    return max(1, len(x) // 4)
+
+
+def est_content(c):
+    """Tool-result / message content: text by chars/4, images at a flat 1600."""
+    if isinstance(c, list):
+        n = 0
+        for b in c:
+            if isinstance(b, dict) and b.get("type") == "image":
+                n += 1600
+            elif isinstance(b, dict):
+                n += est(b.get("text") or "")
+            else:
+                n += est(b)
+        return n
+    return est(c)
+
+
+def short(s, n=46):
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def tool_label(name, inp):
+    inp = inp or {}
+    for k in ("file_path", "path", "command", "cmd", "pattern", "url", "query", "description", "prompt"):
+        if isinstance(inp.get(k), str):
+            v = inp[k].replace(HOME, "~")
+            return f"{name} {short(v, 40)}"
+    return name
+
+
+def parse_claude(path):
+    segs, tools = [], {}  # segs: [kind, est_tokens, label]
+    usage_first = usage_last = None
+    est_before_first = 0
+    model = None
+    with open(path) as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            t = e.get("type")
+            if t == "system" and e.get("subtype") == "compact_boundary":
+                segs, usage_first, usage_last, est_before_first = [], None, None, 0
+                continue
+            if t == "attachment":
+                a = e.get("attachment") or {}
+                at = str(a.get("type"))
+                if at == "prompt_snapshot" or at.endswith("_record"):
+                    continue  # bookkeeping, never sent to the model
+                body = a.get("content") or a.get("text") or a.get("stdout") or a.get("addedLines")
+                segs.append(["s", est(body) if body else est(a) // 2, "harness: " + at])
+            elif t == "user":
+                c = (e.get("message") or {}).get("content")
+                if isinstance(c, str):
+                    segs.append(["u", est(c), "prompt: " + short(c, 38)])
+                elif isinstance(c, list):
+                    for b in c:
+                        bt = b.get("type")
+                        if bt == "tool_result":
+                            segs.append(["t", est_content(b.get("content")), tools.get(b.get("tool_use_id"), "tool result")])
+                        elif bt == "image":
+                            segs.append(["u", 1600, "image"])
+                        else:
+                            segs.append(["u", est(b.get("text") or b), "prompt: " + short(b.get("text") or "", 38)])
+            elif t == "assistant":
+                m = e.get("message") or {}
+                model = m.get("model") or model
+                for b in m.get("content") or []:
+                    bt = b.get("type")
+                    if bt == "tool_use":
+                        lbl = tool_label(b.get("name"), b.get("input"))
+                        tools[b.get("id")] = lbl
+                        segs.append(["a", est(b.get("input")), "call: " + lbl])
+                    elif bt == "thinking":
+                        segs.append(["a", est(b.get("thinking")), "thinking"])
+                    else:
+                        segs.append(["a", est(b.get("text")), "reply"])
+                u = m.get("usage")
+                if u:
+                    tot = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+                    if usage_first is None:
+                        usage_first = tot
+                        est_before_first = sum(s[1] for s in segs if s[0] != "a")
+                    usage_last = tot + (u.get("output_tokens") or 0)
+    return segs, usage_first, usage_last, est_before_first, model
+
+
+def parse_codex(path):
+    segs = []
+    first = last = None
+    est_before_first = 0
+    window = None
+    model = None
+    with open(path) as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            t, p = e.get("type"), e.get("payload") or {}
+            if t == "compacted":
+                segs, first, last, est_before_first = [], None, None, 0
+                continue
+            if t == "turn_context":
+                model = p.get("model") or model
+            if t == "event_msg" and p.get("type") == "token_count" and p.get("info"):
+                info = p["info"]
+                lu = info.get("last_token_usage") or {}
+                tot = (lu.get("input_tokens") or 0) + (lu.get("output_tokens") or 0)
+                window = info.get("model_context_window") or window
+                if first is None:
+                    first = lu.get("input_tokens") or 0
+                    est_before_first = sum(s[1] for s in segs if s[0] != "a")
+                last = tot
+            if t != "response_item":
+                continue
+            pt = p.get("type")
+            if pt == "message":
+                role = p.get("role")
+                text = " ".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict))
+                k = {"user": "u", "assistant": "a"}.get(role, "s")
+                segs.append([k, est(text), ("prompt: " + short(text, 38)) if k == "u" else ("reply" if k == "a" else "instructions")])
+            elif pt in ("function_call", "custom_tool_call", "local_shell_call"):
+                args = p.get("arguments") or p.get("input") or p.get("action")
+                try:
+                    a = json.loads(args) if isinstance(args, str) else args
+                except Exception:
+                    a = {"command": args}
+                lbl = tool_label(p.get("name") or "shell", a if isinstance(a, dict) else {})
+                segs.append(["a", est(args), "call: " + lbl])
+            elif pt and pt.endswith("_output"):
+                segs.append(["t", est(p.get("output")), "tool result"])
+            elif pt == "reasoning":
+                segs.append(["a", est(p.get("summary")), "reasoning"])
+    return segs, first, last, est_before_first, model, window
+
+
+def summarize(kind, path, home):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = f"{path}:{st.st_size}:{int(st.st_mtime)}"
+    cache = load_cache()
+    if key in cache:
+        return cache[key]
+    window = None
+    if kind == "claude":
+        segs, first, last, before, model = parse_claude(path)
+    else:
+        segs, first, last, before, model, window = parse_codex(path)
+    if last is None:
+        out = {"total": 0, "window": window or default_window(kind, home, 0), "cells": "." * CELLS, "top": [], "model": model}
+    else:
+        base = max(0, (first or 0) - before)
+        dyn_est = sum(s[1] for s in segs) or 1
+        scale = max(0.0, (last - base)) / dyn_est
+        scaled = [["s", base, "system prompt + tools"]] + [[k, v * scale, l] for k, v, l in segs]
+        window = window or default_window(kind, home, last)
+        out = {
+            "total": last,
+            "window": window,
+            "cells": cells(scaled, window),
+            "mix": mix(scaled),
+            "top": top(scaled),
+            "model": model,
+        }
+    save_cache({key: out})
+    return out
+
+
+def default_window(kind, home, total):
+    """Claude: 1M. Codex reports model_context_window in its rollout; this is only the fallback."""
+    if kind == "claude":
+        return 1_000_000
+    return max(272_000, total)
+
+
+def cells(scaled, window):
+    size = window / CELLS
+    out, i, pos = [], 0, 0.0
+    bounds = []
+    for k, v, _ in scaled:
+        bounds.append((pos, pos + v, k))
+        pos += v
+    for c in range(CELLS):
+        lo, hi = c * size, (c + 1) * size
+        best, best_ov, filled = ".", 0.0, 0.0
+        acc = {}
+        for a, b, k in bounds:
+            if b <= lo:
+                continue
+            if a >= hi:
+                break
+            ov = min(b, hi) - max(a, lo)
+            acc[k] = acc.get(k, 0) + ov
+            filled += ov
+        if filled >= size * 0.35:
+            best = max(acc, key=acc.get)
+        out.append(best)
+    return "".join(out)
+
+
+def mix(scaled):
+    m = {}
+    for k, v, _ in scaled:
+        m[k] = m.get(k, 0) + int(v)
+    return m
+
+
+def top(scaled, n=6):
+    merged = {}
+    for k, v, l in scaled:
+        if k == "s" and l != "system prompt + tools":
+            l = "harness context"
+        key = (k, l)
+        merged[key] = merged.get(key, 0) + v
+    items = sorted(merged.items(), key=lambda kv: -kv[1])[:n]
+    return [{"kind": k, "tokens": int(v), "label": l} for (k, l), v in items]
+
+
+_cache = None
+
+
+def load_cache():
+    global _cache
+    if _cache is None:
+        try:
+            with open(CACHE) as f:
+                _cache = json.load(f)
+        except Exception:
+            _cache = {}
+    return _cache
+
+
+def save_cache(entry):
+    c = load_cache()
+    c.update(entry)
+    if len(c) > 64:
+        for k in list(c)[: len(c) - 64]:
+            del c[k]
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    tmp = CACHE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(c, f)
+    os.replace(tmp, CACHE)
+
+
+# ---------- main ----------
+
+def main():
+    try:
+        live = json.loads(sh(["hc", "ls", "--json"]) or "{}").get("terminals", [])
+    except Exception:
+        live = []
+    result, taken = {}, set()
+    agents = [t for t in live if t.get("agent")]
+    details = []
+    for t in agents:
+        try:
+            details.append(json.loads(sh(["hc", "get", t["address"], "--json"])))
+        except Exception:
+            pass
+    # Labelled transcripts first, so guesses don't claim them.
+    for d in details:
+        tr = (d.get("labels") or {}).get("agent.transcript")
+        if tr:
+            taken.add(tr)
+    for d in details:
+        addr = d["address"]
+        fg = d.get("foreground") or {}
+        app = (d.get("status") or {}).get("app")
+        kind = kind_of(app, fg.get("argv"))
+        info = {"kind": kind, "app": app, "profile": None, "source": None}
+        labels = d.get("labels") or {}
+        env = proc_env(fg["pid"]) if fg.get("pid") else {}
+        if kind:
+            var = "CLAUDE_CONFIG_DIR" if kind == "claude" else "CODEX_HOME"
+            home = env.get(var, DEFAULT_HOME[kind]).rstrip("/")
+            info["home"] = home.replace(HOME, "~")
+            if fg.get("pid"):
+                info["profile"] = PROFILES[kind].get(home, os.path.basename(home).lstrip(".") or "?")
+                info["source"] = "env"
+            if labels.get("agent.profile"):
+                info["profile"], info["source"] = labels["agent.profile"], "label"
+            cwd = fg.get("cwd") or d.get("cwd")
+            started = proc_start(fg["pid"]) if fg.get("pid") else None
+            path, match = labels.get("agent.transcript"), "label"
+            if not path or not os.path.exists(path):
+                path = (guess_claude if kind == "claude" else guess_codex)(home, cwd, started, taken)
+                match = "guess" if path else None
+            if path:
+                taken.add(path)
+                s = summarize(kind, path, home)
+                if s:
+                    info.update(s)
+                info["transcript"] = path.replace(HOME, "~")
+            info["match"] = match
+        result[addr] = info
+    json.dump(result, sys.stdout, separators=(",", ":"))
+
+
+if __name__ == "__main__":
+    main()

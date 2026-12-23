@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Claude Code SessionStart/SessionEnd hook: tag this Herdr terminal with the session's
+# transcript so tools/herdr-matrix doesn't have to guess. No-op outside Herdr.
+# Usage (settings.json hooks): herdr-agent-label start | herdr-agent-label end
+[[ -n ${HC_TERMINAL_ID:-} ]] && command -v hc >/dev/null || exit 0
+input=$(cat)
+case ${1:-start} in
+  start) tr=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
+         [[ -n $tr ]] && hc label "$HC_TERMINAL_ID" "agent.transcript=$tr" >/dev/null 2>&1 ;;
+  end)   hc label "$HC_TERMINAL_ID" "agent.transcript=" >/dev/null 2>&1 ;;
+esac
+exit 0
